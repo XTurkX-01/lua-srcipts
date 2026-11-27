@@ -1,0 +1,45 @@
+name: Build debug APK
+# Builds on GitHub's servers (not on the phone). Runs on every push to main, or manually:
+# Actions > Build debug APK > Run workflow.
+# Result: a Release with the APK attached (Releases tab) + the same APK as a workflow artifact.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: Install platform + build-tools
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.2
+      - name: Assemble debug
+        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Keep the build log if it failed
+        if: failure()
+        run: echo "Build failed - open this run's log and copy the last 30 lines."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xpulse-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+      - name: Publish APK as a Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk X-PULSE-debug.apk
+          gh release create "build-${{ github.run_number }}" X-PULSE-debug.apk \
+            --target "${{ github.sha }}" \
+            --title "X-PULSE build ${{ github.run_number }}" \
+            --notes "Debug APK for personal sideload. Built by GitHub Actions from commit ${{ github.sha }}."
